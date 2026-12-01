@@ -367,3 +367,63 @@ func TestDefaultOptionsDenyListWiring(t *testing.T) {
 	}
 	require.Len(t, DefaultOptions.DenyList, len(expected), "DefaultOptions.DenyList should hold each default entry once")
 }
+
+func TestValidateAllowListAddressHosts(t *testing.T) {
+	np, err := New(Options{AllowList: []string{"10.0.0.0/8", "2001:db8::/32"}})
+	require.NoError(t, err)
+
+	// URLs and host:port values whose host is an address outside the allowed ranges
+	for _, host := range []string{
+		"http://8.8.8.8/",
+		"https://8.8.8.8:8443/x",
+		"8.8.8.8:80",
+		"http://[2606:4700::1111]/",
+		"[2606:4700::1111]:443",
+		"http://[::ffff:8.8.8.8]/",
+		"http://134744072/",
+		"http://localhost:8080/",
+		"127.1",
+	} {
+		require.False(t, np.Validate(host), "Validate should deny %s", host)
+	}
+
+	// addresses inside the allowed ranges, and names, which Validate does not resolve
+	for _, host := range []string{
+		"http://10.1.2.3/",
+		"10.1.2.3:80",
+		"http://[::ffff:10.1.2.3]:80/",
+		"http://[2001:db8::1]/",
+		"http://167772161/",
+		"10.1",
+		"http://example.com/",
+		"example.com:443",
+	} {
+		require.True(t, np.Validate(host), "Validate should allow %s", host)
+	}
+}
+
+func TestValidateAllowListRulesAndRanges(t *testing.T) {
+	np, err := New(Options{AllowList: []string{"10.0.0.0/8", `^https://scanme\.sh`}})
+	require.NoError(t, err)
+
+	require.True(t, np.Validate("https://scanme.sh/"), "allow rule match")
+	require.True(t, np.Validate("http://10.1.2.3/"), "address in an allowed range")
+	require.False(t, np.Validate("http://8.8.8.8/"), "address outside the allowed ranges")
+	require.False(t, np.Validate("http://example.com/"), "name without an allow rule match")
+	require.True(t, np.Validate("167772161"), "bare decimal address in an allowed range")
+	require.True(t, np.Validate("0x0a000001"), "bare hexadecimal address in an allowed range")
+	require.False(t, np.Validate("134744072"), "bare decimal address outside the allowed ranges")
+	require.False(t, np.Validate("0x08080808"), "bare hexadecimal address outside the allowed ranges")
+}
+
+func TestValidateAllowListBareLegacyAddresses(t *testing.T) {
+	np, err := New(Options{AllowList: []string{"10.0.0.0/8"}})
+	require.NoError(t, err)
+
+	// 134744072 and 0x08080808 are 8.8.8.8
+	require.False(t, np.Validate("134744072"))
+	require.False(t, np.Validate("0x08080808"))
+	// 167772161 and 0x0a000001 are 10.0.0.1
+	require.True(t, np.Validate("167772161"))
+	require.True(t, np.Validate("0x0a000001"))
+}

@@ -158,11 +158,17 @@ func (r NetworkPolicy) Validate(host string) bool {
 		u = URL
 	}
 	// the host of a URL or host:port value; urlutil keeps some hosts (http://2130706433/) in the path
-	if u != nil && r.hostAddrsDenied(u.Hostname()) {
-		return false
+	var hostnames []string
+	if u != nil {
+		hostnames = append(hostnames, u.Hostname())
 	}
-	if URL, err := url.Parse(host); err == nil && r.hostAddrsDenied(URL.Hostname()) {
-		return false
+	if URL, err := url.Parse(host); err == nil {
+		hostnames = append(hostnames, URL.Hostname())
+	}
+	for _, hostname := range hostnames {
+		if r.hostAddrsDenied(hostname) {
+			return false
+		}
 	}
 	if u != nil {
 		// parse scheme
@@ -218,6 +224,13 @@ func (r NetworkPolicy) Validate(host string) bool {
 	} else {
 		isInAllowedList = true
 	}
+	// a host that is an address is checked against the allowed ranges, as it is when validated on its own;
+	// the input itself is included since a bare legacy address (134744072, 0x08080808) is parsed as a path
+	if !isInAllowedList || len(r.AllowRules) == 0 {
+		if inRanges, isAddr := r.hostAddrsAllowed(append(hostnames, host)); isAddr {
+			isInAllowedList = inRanges
+		}
+	}
 
 	return !isSchemeInDenyList && !isInDenyList && isInAllowedList && isSchemeInAllowedList && !isPortInDenyList && isPortInAllowedList
 }
@@ -244,12 +257,16 @@ func (r NetworkPolicy) validateAddr(addr netip.Addr) bool {
 		return false
 	}
 
-	if r.AllowRanger != nil && r.AllowRanger.Size() > 0 {
-		addr = addr.WithZone("")
-		return rangerContains(r.AllowRanger, addr.Unmap()) || rangerContains(r.AllowRanger, addr)
-	}
+	return r.addrAllowed(addr)
+}
 
-	return true
+// addrAllowed checks the address as given and in its canonical form against the allowed ranges, if any
+func (r NetworkPolicy) addrAllowed(addr netip.Addr) bool {
+	if r.AllowRanger == nil || r.AllowRanger.Size() == 0 {
+		return true
+	}
+	addr = addr.WithZone("")
+	return rangerContains(r.AllowRanger, addr.Unmap()) || rangerContains(r.AllowRanger, addr)
 }
 
 // addrDenied checks the address as given and in its canonical form.
@@ -285,6 +302,29 @@ func (r NetworkPolicy) hostAddrsDenied(host string) bool {
 		}
 	}
 	return false
+}
+
+// hostAddrsAllowed reports whether every address that the hosts dial (IP literal, legacy IPv4 notation,
+// localhost name) is in the allowed ranges. isAddr is false when there are no allowed ranges or no host
+// is an address form, so names are left to the allow rules.
+func (r NetworkPolicy) hostAddrsAllowed(hosts []string) (inRanges, isAddr bool) {
+	if r.AllowRanger == nil || r.AllowRanger.Size() == 0 {
+		return false, false
+	}
+	inRanges = true
+	for _, host := range hosts {
+		addrs := hostAddrs(host)
+		if addr, ok := parseAddr(host); ok {
+			addrs = []netip.Addr{addr}
+		}
+		for _, addr := range addrs {
+			isAddr = true
+			if !r.addrAllowed(addr) {
+				inRanges = false
+			}
+		}
+	}
+	return inRanges, isAddr
 }
 
 func (r NetworkPolicy) ValidateAddressWithPort(IP string, port int) bool {

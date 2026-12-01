@@ -224,9 +224,10 @@ func (r NetworkPolicy) Validate(host string) bool {
 	} else {
 		isInAllowedList = true
 	}
-	// a host that is an address is checked against the allowed ranges, as it is when validated on its own
+	// a host that is an address is checked against the allowed ranges, as it is when validated on its own;
+	// the input itself is included since a bare legacy address (134744072, 0x08080808) is parsed as a path
 	if !isInAllowedList || len(r.AllowRules) == 0 {
-		if inRanges, isAddr := r.hostAddrsAllowed(hostnames); isAddr {
+		if inRanges, isAddr := r.hostAddrsAllowed(append(hostnames, host)); isAddr {
 			isInAllowedList = inRanges
 		}
 	}

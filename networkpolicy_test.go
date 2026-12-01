@@ -410,4 +410,20 @@ func TestValidateAllowListRulesAndRanges(t *testing.T) {
 	require.True(t, np.Validate("http://10.1.2.3/"), "address in an allowed range")
 	require.False(t, np.Validate("http://8.8.8.8/"), "address outside the allowed ranges")
 	require.False(t, np.Validate("http://example.com/"), "name without an allow rule match")
+	require.True(t, np.Validate("167772161"), "bare decimal address in an allowed range")
+	require.True(t, np.Validate("0x0a000001"), "bare hexadecimal address in an allowed range")
+	require.False(t, np.Validate("134744072"), "bare decimal address outside the allowed ranges")
+	require.False(t, np.Validate("0x08080808"), "bare hexadecimal address outside the allowed ranges")
+}
+
+func TestValidateAllowListBareLegacyAddresses(t *testing.T) {
+	np, err := New(Options{AllowList: []string{"10.0.0.0/8"}})
+	require.NoError(t, err)
+
+	// 134744072 and 0x08080808 are 8.8.8.8
+	require.False(t, np.Validate("134744072"))
+	require.False(t, np.Validate("0x08080808"))
+	// 167772161 and 0x0a000001 are 10.0.0.1
+	require.True(t, np.Validate("167772161"))
+	require.True(t, np.Validate("0x0a000001"))
 }

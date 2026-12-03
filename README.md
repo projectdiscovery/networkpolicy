@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/projectdiscovery/networkpolicy)](LICENSE.md)
 ![Go version](https://img.shields.io/github/go-mod/go-version/projectdiscovery/networkpolicy?filename=go.mod)
 [![Release](https://img.shields.io/github/release/projectdiscovery/networkpolicy)](https://github.com/projectdiscovery/networkpolicy/releases/)
-[![Checks](https://github.com/projectdiscovery/networkpolicy/actions/workflows/build-test.yml/badge.svg)](https://github.com/projectdiscovery/networkpolicy/actions/workflows/build-test.yml)
+[![Checks](https://github.com/projectdiscovery/networkpolicy/actions/workflows/tests.yml/badge.svg)](https://github.com/projectdiscovery/networkpolicy/actions/workflows/tests.yml)
 [![GoDoc](https://pkg.go.dev/badge/projectdiscovery/networkpolicy)](https://pkg.go.dev/github.com/projectdiscovery/networkpolicy)
 
 

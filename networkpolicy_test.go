@@ -451,3 +451,19 @@ func TestSchemeListEntries(t *testing.T) {
 		}
 	})
 }
+
+func TestDenyRuleOtherSpellings(t *testing.T) {
+	anchored, err := New(Options{DenyList: []string{`^evil\.com$`}})
+	require.NoError(t, err)
+	for _, host := range []string{"evil.com", "evil.com.", "EVIL.COM", "Evil.Com.", "http://evil.com", "http://EVIL.com./path", "evil.com:8080", "https://evil.com:8443/x"} {
+		require.False(t, anchored.Validate(host), "%q must be denied", host)
+	}
+	for _, host := range []string{"good.com", "notevil.com", "evil.com.au", "http://evil.com.au"} {
+		require.True(t, anchored.Validate(host), "%q must be allowed", host)
+	}
+
+	unanchored, err := New(Options{DenyList: []string{`evil\.com`}})
+	require.NoError(t, err)
+	require.False(t, unanchored.Validate("EVIL.COM"))
+	require.False(t, unanchored.Validate("http://Evil.Com/"))
+}

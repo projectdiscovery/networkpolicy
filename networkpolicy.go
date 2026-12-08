@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,18 +54,20 @@ type NetworkPolicy struct {
 func New(options Options) (*NetworkPolicy, error) {
 	allowSchemeList := make(map[string]struct{})
 	for _, scheme := range options.AllowSchemeList {
-		if !schemePattern.MatchString(scheme) {
+		normalized, ok := normalizeScheme(scheme)
+		if !ok {
 			return nil, fmt.Errorf("invalid scheme format for allow list: %s", scheme)
 		}
-		allowSchemeList[scheme] = struct{}{}
+		allowSchemeList[normalized] = struct{}{}
 	}
 
 	denySchemeList := make(map[string]struct{})
 	for _, scheme := range options.DenySchemeList {
-		if !schemePattern.MatchString(scheme) {
+		normalized, ok := normalizeScheme(scheme)
+		if !ok {
 			return nil, fmt.Errorf("invalid scheme format for deny list: %s", scheme)
 		}
-		denySchemeList[scheme] = struct{}{}
+		denySchemeList[normalized] = struct{}{}
 	}
 
 	allowRules := make(map[string]*regexp.Regexp)
@@ -208,9 +211,17 @@ func (r NetworkPolicy) Validate(host string) bool {
 
 	// regex
 	var isInDenyList, isInAllowedList bool
+	// a deny rule also applies to the other spellings of the same name: upper case, a trailing dot,
+	// and the bare host of a URL or host:port value
+	denyCandidates := denyRuleCandidates(host, hostnames)
 	for _, r := range r.DenyRules {
-		if r.MatchString(host) {
-			isInDenyList = true
+		for _, candidate := range denyCandidates {
+			if r.MatchString(candidate) {
+				isInDenyList = true
+				break
+			}
+		}
+		if isInDenyList {
 			break
 		}
 	}
@@ -397,4 +408,21 @@ func (r NetworkPolicy) ValidateHost(host string) (string, bool) {
 	}
 
 	return "", false
+}
+
+// denyRuleCandidates returns the strings a deny rule is matched against: the input as given, and the
+// lower case, dot-trimmed form of the input and of the host of the URL it holds.
+func denyRuleCandidates(input string, hostnames []string) []string {
+	candidates := []string{input}
+	add := func(value string) {
+		if value != "" && !slices.Contains(candidates, value) {
+			candidates = append(candidates, value)
+		}
+	}
+	for _, value := range append([]string{input}, hostnames...) {
+		add(strings.ToLower(value))
+		add(strings.TrimSuffix(strings.ToLower(value), "."))
+		add(strings.TrimSuffix(value, "."))
+	}
+	return candidates
 }

@@ -427,3 +427,27 @@ func TestValidateAllowListBareLegacyAddresses(t *testing.T) {
 	require.True(t, np.Validate("167772161"))
 	require.True(t, np.Validate("0x0a000001"))
 }
+
+func TestSchemeListEntries(t *testing.T) {
+	t.Run("entries with :// or upper case match like the bare scheme", func(t *testing.T) {
+		for _, entry := range []string{"http://", "HTTP", "Http://"} {
+			deny, err := New(Options{DenySchemeList: []string{entry}})
+			require.NoError(t, err, entry)
+			require.False(t, deny.Validate("http://example.com"), "deny %q must block http", entry)
+			require.True(t, deny.Validate("https://example.com"), "deny %q must not block https", entry)
+		}
+		allow, err := New(Options{AllowSchemeList: []string{"https://"}})
+		require.NoError(t, err)
+		require.True(t, allow.Validate("https://example.com"))
+		require.False(t, allow.Validate("ftp://example.com"))
+	})
+
+	t.Run("invalid entries are rejected", func(t *testing.T) {
+		for _, entry := range []string{"", "ht tp", "gopher!", "http:/", "://", "http://x"} {
+			_, err := New(Options{DenySchemeList: []string{entry}})
+			require.Error(t, err, "deny %q", entry)
+			_, err = New(Options{AllowSchemeList: []string{entry}})
+			require.Error(t, err, "allow %q", entry)
+		}
+	})
+}

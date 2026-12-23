@@ -3,7 +3,7 @@ module github.com/projectdiscovery/networkpolicy
 go 1.26.0
 
 require (
-	github.com/gaissmai/bart v0.30.0
+	github.com/gaissmai/bart v0.31.2
 	github.com/projectdiscovery/utils v0.12.2
 	github.com/stretchr/testify v1.12.1
 	github.com/yl2chen/cidranger v1.0.2

@@ -467,3 +467,31 @@ func TestDenyRuleOtherSpellings(t *testing.T) {
 	require.False(t, unanchored.Validate("EVIL.COM"))
 	require.False(t, unanchored.Validate("http://Evil.Com/"))
 }
+
+func TestValidateURLDefaultPort(t *testing.T) {
+	denyHTTP, err := New(Options{DenyPortList: []int{80}})
+	require.Nil(t, err)
+	allowHTTPS, err := New(Options{AllowPortList: []int{443}})
+	require.Nil(t, err)
+
+	tests := []struct {
+		url        string
+		deny80     bool
+		allowed443 bool
+	}{
+		{"http://example.com", false, false},
+		{"http://example.com/path", false, false},
+		{"HTTP://example.com", false, false},
+		{"ws://example.com", false, false},
+		{"https://example.com", true, true},
+		{"wss://example.com", true, true},
+		{"http://example.com:8080", true, false},
+		{"https://example.com:443", true, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.url, func(t *testing.T) {
+			require.Equal(t, tc.deny80, denyHTTP.Validate(tc.url), "deny list with port 80")
+			require.Equal(t, tc.allowed443, allowHTTPS.Validate(tc.url), "allow list with port 443")
+		})
+	}
+}

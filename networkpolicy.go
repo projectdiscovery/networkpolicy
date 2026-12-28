@@ -182,6 +182,9 @@ func (r NetworkPolicy) Validate(host string) bool {
 		port, err = strconv.Atoi(u.Port())
 		if err == nil {
 			hasPort = true
+		} else if u.Port() == "" {
+			// a URL without an explicit port dials the default port of its scheme
+			port, hasPort = defaultSchemePorts[strings.ToLower(scheme)]
 		}
 	}
 
@@ -370,6 +373,15 @@ func asCidr(s string) (netip.Prefix, error) {
 		return cidr, err
 	}
 	return cidr, nil
+}
+
+// defaultSchemePorts are the ports dialed for URLs of these schemes that carry no explicit port
+var defaultSchemePorts = map[string]int{
+	"http":  80,
+	"https": 443,
+	"ws":    80,
+	"wss":   443,
+	"ftp":   21,
 }
 
 func rangerContains(ranger *bart.Table[net.IP], IP netip.Addr) bool {

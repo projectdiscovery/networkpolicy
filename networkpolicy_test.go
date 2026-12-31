@@ -467,3 +467,20 @@ func TestDenyRuleOtherSpellings(t *testing.T) {
 	require.False(t, unanchored.Validate("EVIL.COM"))
 	require.False(t, unanchored.Validate("http://Evil.Com/"))
 }
+
+func TestValidateHostDenyRules(t *testing.T) {
+	// localhost resolves without a DNS server, and no range is denied, so only the rule can block it
+	deny, err := New(Options{DenyList: []string{`^localhost$`}})
+	require.NoError(t, err)
+	for _, host := range []string{"localhost", "LOCALHOST", "localhost."} {
+		ip, ok := deny.ValidateHost(host)
+		require.False(t, ok, "%q must be denied", host)
+		require.Empty(t, ip, "%q must not return an address", host)
+	}
+
+	other, err := New(Options{DenyList: []string{`^evil\.com$`}})
+	require.NoError(t, err)
+	ip, ok := other.ValidateHost("localhost")
+	require.True(t, ok, "a rule for another name must not deny localhost")
+	require.NotEmpty(t, ip)
+}

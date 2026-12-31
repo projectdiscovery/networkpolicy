@@ -210,21 +210,8 @@ func (r NetworkPolicy) Validate(host string) bool {
 	}
 
 	// regex
-	var isInDenyList, isInAllowedList bool
-	// a deny rule also applies to the other spellings of the same name: upper case, a trailing dot,
-	// and the bare host of a URL or host:port value
-	denyCandidates := denyRuleCandidates(host, hostnames)
-	for _, r := range r.DenyRules {
-		for _, candidate := range denyCandidates {
-			if r.MatchString(candidate) {
-				isInDenyList = true
-				break
-			}
-		}
-		if isInDenyList {
-			break
-		}
-	}
+	var isInAllowedList bool
+	isInDenyList := r.matchesDenyRule(host, hostnames)
 	if len(r.AllowRules) > 0 {
 		for _, r := range r.AllowRules {
 			if r.MatchString(host) {
@@ -390,7 +377,8 @@ func (r NetworkPolicy) ValidateHost(host string) (string, bool) {
 		}
 		return host, r.Validate(host)
 	}
-	if r.hostAddrsDenied(host) {
+	// the resolved ips don't carry the name, so the deny rules are checked before resolving it
+	if r.hostAddrsDenied(host) || r.matchesDenyRule(host, nil) {
 		return "", false
 	}
 	// obtain ips from system resolvers
@@ -408,6 +396,18 @@ func (r NetworkPolicy) ValidateHost(host string) (string, bool) {
 	}
 
 	return "", false
+}
+
+// matchesDenyRule reports whether a deny rule matches the input or another spelling of the same name:
+// upper case, a trailing dot, and the bare host of a URL or host:port value
+func (r NetworkPolicy) matchesDenyRule(input string, hostnames []string) bool {
+	candidates := denyRuleCandidates(input, hostnames)
+	for _, rule := range r.DenyRules {
+		if slices.ContainsFunc(candidates, rule.MatchString) {
+			return true
+		}
+	}
+	return false
 }
 
 // denyRuleCandidates returns the strings a deny rule is matched against: the input as given, and the
